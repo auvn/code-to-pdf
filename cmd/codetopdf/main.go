@@ -36,7 +36,7 @@ type Config struct {
 
 // Cache stores visited files
 type Cache struct {
-	Roots map[string]RootCache `json:"roots"`
+	Roots map[string]*RootCache `json:"roots"`
 }
 
 type RootCache struct {
@@ -73,14 +73,11 @@ func main() {
 	for _, rootDir := range config.RootDirs {
 		rootCache, exists := cache.Roots[rootDir]
 		if !exists {
-			rootCache = RootCache{
+			rootCache = &RootCache{
 				VisitedFiles: make(map[string]time.Time),
 			}
-		}
-
-		defer func() {
 			cache.Roots[rootDir] = rootCache
-		}()
+		}
 
 		err := filepath.WalkDir(
 			rootDir,
@@ -157,17 +154,13 @@ func main() {
 		}
 	}
 
-	if opts.DryRun {
-		slog.Info("dry run completed, no PDF generated")
-
-		return
-	}
-
-	saveCache(config.CacheFile, cache)
-
 	if err := pdf.OutputFileAndClose(config.OutputPDF); err != nil {
 		slog.Error("failed to save PDF", "output", config.OutputPDF, "error", err)
 		os.Exit(1)
+	}
+
+	if !opts.DryRun {
+		saveCache(config.CacheFile, cache)
 	}
 
 	if len(config.JoinPDFs) > 0 {
@@ -267,7 +260,7 @@ func saveConfigExample(filename string, config Config) {
 
 func loadCache(filename string) Cache {
 	cache := Cache{
-		Roots: map[string]RootCache{},
+		Roots: map[string]*RootCache{},
 	}
 
 	data, err := os.ReadFile(filename)
